@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<title>Entrega Já Moçambique</title>
+<meta name="claude:search" content="Aplicação de entregas de comida para Moçambique. Clientes pedem a restaurantes, os restaurantes preparam e os motoqueiros entregam, com acompanhamento do pedido em tempo real. Cada perfil tem o seu painel. Semelhante a Glovo ou Uber Eats.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#faf7f2;--card:#fff;--tx:#1d1b18;--mu:#6f6a62;--ac:#d9480f;--ok:#2b8a3e;--bd:#e6dfd3}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#16140f;--card:#211e18;--tx:#f3eee4;--mu:#a49d90;--ac:#ff8a4c;--ok:#69db7c;--bd:#38332a}}
+:root[data-theme="dark"]{--bg:#16140f;--card:#211e18;--tx:#f3eee4;--mu:#a49d90;--ac:#ff8a4c;--ok:#69db7c;--bd:#38332a}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:520px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0}h2{font-size:17px;margin:20px 0 8px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px;margin:8px 0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.mu{color:var(--mu);font-size:14px}
+input,select{width:100%;padding:12px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font:inherit;margin:4px 0}
+button{padding:11px 14px;border:0;border-radius:10px;background:var(--ac);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+button.g{background:transparent;color:var(--mu);border:1px solid var(--bd);font-weight:500}
+button.full{width:100%;margin-top:6px}
+.tag{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:700;background:var(--bd);color:var(--tx)}
+.steps{display:flex;margin:10px 0 4px}
+.st{flex:1;text-align:center;font-size:10px;color:var(--mu);position:relative}
+.st i{display:block;width:14px;height:14px;border-radius:50%;background:var(--bd);margin:0 auto 4px;position:relative;z-index:1}
+.st.on{color:var(--tx);font-weight:700}.st.on i{background:var(--ok)}
+.st:not(:first-child)::before{content:"";position:absolute;top:6px;left:-50%;width:100%;height:2px;background:var(--bd)}
+.st.on:not(:first-child)::before{background:var(--ok)}
+.empty{text-align:center;color:var(--mu);padding:14px}
+.roles{display:grid;gap:8px;margin:10px 0}
+.roles button{background:var(--card);color:var(--tx);border:2px solid var(--bd);text-align:left;padding:14px}
+.roles button.sel{border-color:var(--ac)}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, collection, doc, addDoc, getDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+/* >>> COLE AQUI A CONFIGURAÇÃO DO SEU FIREBASE (passo 3 do guia) <<< */
+const firebaseConfig = {
+  apiKey: "AIzaSyDlDtaBMik_YBwzjJEDLMazBQoyP3MaHd8",
+  authDomain: "entrega-ja-716d6.firebaseapp.com",
+  projectId: "entrega-ja-716d6",
+  storageBucket: "entrega-ja-716d6.firebasestorage.app",
+  messagingSenderId: "1065914962412",
+  appId: "1:1065914962412:web:e543f4b1dbc07985acb0c9"
+};
+
+let DB = null;
+try{
+  if(!String(firebaseConfig.apiKey).startsWith("COLE")){
+    const fs = getFirestore(initializeApp(firebaseConfig));
+    DB = {
+      collection: n => ({ add: d => addDoc(collection(fs,n), d), onSnapshot: (a,b) => onSnapshot(collection(fs,n), a, b) }),
+      doc: p => ({ get: () => getDoc(doc(fs,p)), update: d => updateDoc(doc(fs,p), d), delete: () => deleteDoc(doc(fs,p)) })
+    };
+  }
+}catch(e){ console.error(e); }
+const $app = document.getElementById("app");
+const MT = n => Number(n).toLocaleString("pt-PT") + " MT";
+const STEPS = [["novo","Enviado"],["preparando","A preparar"],["pronto","Pronto"],["caminho","A caminho"],["entregue","Entregue"]];
+const ROLES = {cliente:["🛍️","Comprador","Peço comida"],restaurante:["🍽️","Restaurante","Recebo e preparo pedidos"],motoqueiro:["🏍️","Motoqueiro","Faço entregas"]};
+let store = {};
+try{ store = window.localStorage ? window.localStorage : {}; }catch(e){ store = {}; }
+const sget = k => { try{ return store.getItem ? store.getItem(k) : store[k]; }catch(e){ return null; } };
+const sset = (k,v) => { try{ store.setItem ? store.setItem(k,v) : (store[k]=v); }catch(e){} };
+const sdel = k => { try{ store.removeItem ? store.removeItem(k) : delete store[k]; }catch(e){} };
+
+function el(tag, props, ...kids){
+  const e = document.createElement(tag);
+  for(const k in (props||{})){
+    if(k==="class") e.className = props[k];
+    else if(k.startsWith("on")) e[k] = props[k];
+    else e.setAttribute(k, props[k]);
+  }
+  kids.flat().forEach(c => { if(c!=null) e.append(c.nodeType ? c : document.createTextNode(String(c))); });
+  return e;
+}
+
+let me = null; try{ me = JSON.parse(sget("mz_me")||"null"); }catch(e){}
+let db = null, items = [], orders = [], cart = [], unsubs = [], ui = {};
+
+function newId(){ return "u" + Math.random().toString(36).slice(2,10) + Date.now().toString(36); }
+
+/* ---------- Registo ---------- */
+function showRegister(){
+  unsubs.forEach(u=>u()); unsubs = [];
+  let role = "cliente";
+  const name = el("input",{placeholder:"O seu nome",autocomplete:"name"});
+  const phone = el("input",{placeholder:"Telemóvel (ex.: 84 123 4567)",type:"tel"});
+  const rest = el("input",{placeholder:"Nome do restaurante"});
+  const restBox = el("div",{style:"display:none"}, rest);
+  const err = el("div",{class:"mu",style:"color:var(--ac)"});
+  const roleBtns = el("div",{class:"roles"});
+  function drawRoles(){
+    roleBtns.replaceChildren(...Object.entries(ROLES).map(([k,v]) =>
+      el("button",{class:"g"+(k===role?" sel":""),onclick:()=>{role=k;restBox.style.display=k==="restaurante"?"block":"none";drawRoles();}},
+        v[0]+" "+v[1], el("div",{class:"mu",style:"font-weight:400"},v[2]))));
+  }
+  drawRoles();
+  $app.replaceChildren(
+    el("h1",{},"🛵 Entrega Já"),
+    el("p",{class:"mu"},"Peça comida, receba pedidos ou faça entregas em Moçambique."),
+    el("h2",{},"Quem é você?"), roleBtns, name, phone, restBox, err,
+    el("button",{class:"full",onclick:()=>{
+      if(!name.value.trim()||!phone.value.trim()){err.textContent="Preencha o nome e o telemóvel.";return;}
+      if(role==="restaurante"&&!rest.value.trim()){err.textContent="Escreva o nome do restaurante.";return;}
+      me = {id:newId(),role,name:name.value.trim(),phone:phone.value.trim(),rest:role==="restaurante"?rest.value.trim():""};
+      sset("mz_me",JSON.stringify(me)); showPanel();
+    }},"Entrar")
+  );
+}
+
+/* ---------- Estrutura comum ---------- */
+function header(){
+  return el("div",{class:"top"},
+    el("div",{}, el("h1",{},ROLES[me.role][0]+" "+(me.rest||me.name)), el("div",{class:"mu"},ROLES[me.role][1])),
+    el("button",{class:"g",onclick:()=>{sdel("mz_me");me=null;cart=[];showRegister();}},"Sair"));
+}
+function stepper(status){
+  const idx = STEPS.findIndex(s=>s[0]===status);
+  return el("div",{class:"steps"}, STEPS.map((s,i)=>el("div",{class:"st"+(i<=idx?" on":"")}, el("i"), s[1])));
+}
+function orderLines(o){ return (o.items||[]).map(i=>i.q+"× "+i.n).join(", "); }
+const byNew = (a,b) => (b.t||0)-(a.t||0);
+async function setStatus(id, patch){ try{ await db.doc("orders/"+id).update(patch); }catch(e){ console.error(e); } }
+
+/* ---------- Painel Cliente ---------- */
+function panelCliente(){
+  const menuBox = el("div"), cartBox = el("div"), ordBox = el("div");
+  const addr = el("input",{placeholder:"Endereço de entrega (bairro, rua, referência)"});
+  const msg = el("div",{class:"mu"});
+  function drawMenu(){
+    if(!items.length){ menuBox.replaceChildren(el("div",{class:"empty"},"Ainda não há pratos. Os restaurantes vão adicionar em breve.")); return; }
+    const groups = {};
+    items.forEach(i => (groups[i.restId] = groups[i.restId]||{name:i.restName,list:[]}).list.push(i));
+    menuBox.replaceChildren(...Object.values(groups).map(g =>
+      el("div",{class:"card"}, el("b",{},"🍽️ "+g.name),
+        g.list.map(i => el("div",{class:"row",style:"margin-top:8px"},
+          el("div",{}, i.name, el("div",{class:"mu"},MT(i.price))),
+          el("button",{onclick:()=>addCart(i)},"+"))))));
+  }
+  function addCart(i){
+    if(cart.length && cart[0].restId!==i.restId){ cart=[]; msg.textContent="O carrinho foi esvaziado: só pode pedir a um restaurante de cada vez."; } else msg.textContent="";
+    const f = cart.find(c=>c.id===i.id);
+    f ? f.q++ : cart.push({id:i.id,restId:i.restId,restName:i.restName,n:i.name,p:i.price,q:1});
+    drawCart();
+  }
+  function drawCart(){
+    if(!cart.length){ cartBox.replaceChildren(el("div",{class:"empty"},"Carrinho vazio")); return; }
+    const total = cart.reduce((s,c)=>s+c.p*c.q,0);
+    cartBox.replaceChildren(el("div",{class:"card"},
+      cart.map(c=>el("div",{class:"row"}, c.q+"× "+c.n,
+        el("span",{}, MT(c.p*c.q)+" ", el("button",{class:"g",onclick:()=>{c.q--; if(c.q<=0) cart=cart.filter(x=>x!==c); drawCart();}},"−")))),
+      el("div",{class:"row",style:"margin-top:8px"}, el("b",{},"Total"), el("b",{},MT(total))),
+      el("div",{class:"mu"},"Pagamento na entrega (dinheiro, M-Pesa ou e-Mola)."),
+      el("button",{class:"full",onclick:async()=>{
+        if(!addr.value.trim()){msg.textContent="Escreva o endereço de entrega.";return;}
+        try{
+          await db.collection("orders").add({custId:me.id,custName:me.name,custPhone:me.phone,address:addr.value.trim(),
+            restId:cart[0].restId,restName:cart[0].restName,items:cart.map(c=>({n:c.n,p:c.p,q:c.q})),total,status:"novo",t:Date.now()});
+          cart=[]; msg.textContent="Pedido enviado! Acompanhe abaixo."; drawCart();
+        }catch(e){ msg.textContent="Não foi possível enviar o pedido. Tente de novo."; }
+      }},"Fazer pedido")));
+  }
+  function drawOrders(){
+    const mine = orders.filter(o=>o.custId===me.id).sort(byNew);
+    ordBox.replaceChildren(...(mine.length ? mine.map(o=>el("div",{class:"card"},
+      el("div",{class:"row"}, el("b",{},o.restName), el("span",{class:"tag"},MT(o.total))),
+      el("div",{class:"mu"},orderLines(o)),
+      stepper(o.status),
+      o.courierName ? el("div",{class:"mu"},"🏍️ "+o.courierName+" · "+o.courierPhone) : el("div",{class:"mu"},"Ainda sem motoqueiro"))) : [el("div",{class:"empty"},"Ainda não fez pedidos")]));
+  }
+  ui.render = () => { drawMenu(); drawOrders(); };
+  drawCart();
+  return [header(), el("h2",{},"Cardápio"), menuBox, el("h2",{},"Carrinho"), addr, cartBox, msg, el("h2",{},"Os meus pedidos"), ordBox];
+}
+
+/* ---------- Painel Restaurante ---------- */
+function panelRestaurante(){
+  const nm = el("input",{placeholder:"Nome do prato"});
+  const pr = el("input",{placeholder:"Preço em MT",type:"number",inputmode:"numeric"});
+  const myBox = el("div"), ordBox = el("div");
+  function drawItems(){
+    const mine = items.filter(i=>i.restId===me.id);
+    myBox.replaceChildren(...(mine.length ? mine.map(i=>el("div",{class:"card row"}, el("div",{},i.name,el("div",{class:"mu"},MT(i.price))),
+      el("button",{class:"g",onclick:()=>db.doc("items/"+i.id).delete()},"Remover"))) : [el("div",{class:"empty"},"Adicione o seu primeiro prato")]));
+  }
+  function drawOrders(){
+    const mine = orders.filter(o=>o.restId===me.id && o.status!=="entregue").sort(byNew);
+    ordBox.replaceChildren(...(mine.length ? mine.map(o=>{
+      const act = o.status==="novo" ? el("button",{class:"full",onclick:()=>setStatus(o.id,{status:"preparando"})},"Aceitar e preparar")
+        : o.status==="preparando" ? el("button",{class:"full",onclick:()=>setStatus(o.id,{status:"pronto"})},"Pedido pronto")
+        : el("div",{class:"mu"}, o.status==="pronto" ? "À espera do motoqueiro…" : "🏍️ "+o.courierName+" levou o pedido");
+      return el("div",{class:"card"}, el("div",{class:"row"},el("b",{},o.custName),el("span",{class:"tag"},MT(o.total))),
+        el("div",{},orderLines(o)), el("div",{class:"mu"},"📍 "+o.address), stepper(o.status), act);
+    }) : [el("div",{class:"empty"},"Sem pedidos por agora")]));
+  }
+  ui.render = () => { drawItems(); drawOrders(); };
+  return [header(), el("h2",{},"Pedidos recebidos"), ordBox, el("h2",{},"Adicionar prato"), nm, pr,
+    el("button",{class:"full",onclick:async()=>{
+      const p = Number(pr.value);
+      if(!nm.value.trim()||!(p>0)) return;
+      try{ await db.collection("items").add({restId:me.id,restName:me.rest,name:nm.value.trim(),price:p}); nm.value="";pr.value=""; }catch(e){}
+    }},"Guardar prato"), el("h2",{},"O meu cardápio"), myBox];
+}
+
+/* ---------- Painel Motoqueiro ---------- */
+function panelMotoqueiro(){
+  const freeBox = el("div"), mineBox = el("div");
+  function drawAll(){
+    const free = orders.filter(o=>o.status==="pronto"&&!o.courierId).sort(byNew);
+    freeBox.replaceChildren(...(free.length ? free.map(o=>el("div",{class:"card"},
+      el("div",{class:"row"},el("b",{},"🍽️ "+o.restName),el("span",{class:"tag"},MT(o.total))),
+      el("div",{class:"mu"},"Levar para: "+o.address), el("div",{class:"mu"},"Cliente: "+o.custName),
+      el("button",{class:"full",onclick:async()=>{
+        const s = await db.doc("orders/"+o.id).get();
+        const d = s.data();
+        if(d && d.status==="pronto" && !d.courierId) setStatus(o.id,{status:"caminho",courierId:me.id,courierName:me.name,courierPhone:me.phone});
+      }},"Aceitar entrega"))) : [el("div",{class:"empty"},"Nenhum pedido à espera. Fique atento!")]));
+    const mine = orders.filter(o=>o.courierId===me.id&&o.status==="caminho").sort(byNew);
+    mineBox.replaceChildren(...(mine.length ? mine.map(o=>el("div",{class:"card"},
+      el("div",{class:"row"},el("b",{},o.custName),el("span",{class:"tag"},MT(o.total))),
+      el("div",{},"📍 "+o.address), el("div",{class:"mu"},"📞 "+o.custPhone+" · recolher em "+o.restName),
+      el("button",{class:"full",onclick:()=>setStatus(o.id,{status:"entregue"})},"Marcar como entregue"))) : [el("div",{class:"empty"},"Sem entregas em curso")]));
+  }
+  ui.render = drawAll;
+  return [header(), el("h2",{},"Entregas em curso"), mineBox, el("h2",{},"Pedidos disponíveis"), freeBox];
+}
+
+/* ---------- Ligação aos dados ---------- */
+async function showPanel(){
+  $app.replaceChildren(el("div",{class:"empty"},"A carregar…"));
+  db = DB;
+  if(!db){ $app.replaceChildren(header(), el("div",{class:"card"},"Falta colar a configuração do Firebase no início do ficheiro (procure por COLE_AQUI).")); return; }
+  const build = me.role==="cliente"?panelCliente:me.role==="restaurante"?panelRestaurante:panelMotoqueiro;
+  $app.replaceChildren(...build());
+  unsubs.forEach(u=>u()); unsubs=[];
+  const grab = s => s.docs.map(d=>Object.assign({id:d.id},d.data()));
+  unsubs.push(db.collection("items").onSnapshot(s=>{items=grab(s);ui.render&&ui.render();},()=>{}));
+  unsubs.push(db.collection("orders").onSnapshot(s=>{orders=grab(s);ui.render&&ui.render();},()=>{}));
+}
+
+me ? showPanel() : showRegister();
+</script>
+</body>
+</html>
